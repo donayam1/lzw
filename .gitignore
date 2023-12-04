@@ -1,0 +1,7 @@
+*.swp
+*.o
+*.tmp
+lzw-compress
+FOO.txt
+FOO.txt.lzw
+*.enc

@@ -1,0 +1,92 @@
+PROG=lzw-compress
+
+#ARCH:=x86-64-v3 ; github `ubuntu-latest` compiler too old. <sigh>
+ARCH:=native
+CC=g++
+OPT=-O0 -g #-fomit-frame-pointer -funroll-loops -fstrict-aliasing -march=$(ARCH) -mtune=native -msse4.2 -mavx
+LTOFLAGS=-flto -fno-fat-lto-objects -fuse-linker-plugin
+WARNFLAGS=-Wall -Wextra -Wshadow -Wstrict-aliasing -Wcast-qual -Wcast-align -Wpointer-arith -Wredundant-decls -Wfloat-equal -Wswitch-enum
+CWARNFLAGS=-Wall
+MISCFLAGS=-fstack-protector -fcf-protection -fvisibility=hidden
+DEVFLAGS=-ggdb -DDEBUG -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function
+
+AFLCC?=afl-clang-fast
+
+YELLOW='\033[1;33m'
+NC='\033[0m'
+
+ifdef MEMCHECK
+	TEST_PREFIX:=valgrind --tool=memcheck --leak-check=full --track-origins=yes
+endif
+
+ifdef PERF
+	TEST_PREFIX:=perf stat
+endif
+
+# GCC only
+ifdef ANALYZER
+	MISCFLAGS+=-fanalyzer
+endif
+
+# clang only
+ifdef SANITIZE
+	MISCFLAGS+=-fsanitize=memory
+endif
+
+ifdef OPTIMIZED
+# On mingw, -static avoids dep on libssp-0.dll when built with -fstack-protector
+	MISCFLAGS+=-DNDEBUG -Werror -static
+else
+	MISCFLAGS+=$(DEVFLAGS)
+endif
+
+BITWIDTH?=12
+
+CFLAGS=$(OPT) $(CWARNFLAGS) $(WARNFLAGS) $(MISCFLAGS) -DLZW_MAX_CODE_WIDTH=$(BITWIDTH)
+CXXFLAGS=-std=gnu++17 -fno-rtti $(OPT) $(WARNFLAGS) $(MISCFLAGS)
+
+.PHONY: clean build test fuzz
+
+all: clean build test
+
+build: $(PROG)
+
+FORCE:
+
+$(PROG): lzw-compress.cpp lzw.h
+	$(CC) $(CFLAGS) $< -o $@
+
+afl-%: fuzzing/afl_*.c lzw.h
+	$(AFLCC) $(CFLAGS) -I. fuzzing/afl_$(subst -,_,$*).c -o $@
+
+fuzz-%:
+	make afl-$*
+	AFL_AUTORESUME=1 AFL_SKIP_CPUFREQ=1 afl-fuzz -m 16 -i tests -o findings -- ./afl-$*
+
+fuzz: fuzz-roundtrip-driver
+
+test: build 
+	./$(PROG) -c tests/AaAx64.txt -o FOO.txt.lzw
+	./$(PROG) -d FOO.txt.lzw -o FOO.txt
+	diff -s FOO.txt tests/AaAx64.txt 
+	./$(PROG) -c tests/abra.txt -o FOO.txt.lzw
+	./$(PROG) -d FOO.txt.lzw -o FOO.txt
+	diff -s FOO.txt tests/abra.txt 
+	./$(PROG) -c tests/lzw.h.txt -o FOO.txt.lzw
+	./$(PROG) -d FOO.txt.lzw -o FOO.txt
+	diff -s FOO.txt tests/lzw.h.txt 
+	./$(PROG) -c tests/Taming.txt -o FOO.txt.lzw
+	./$(PROG) -d FOO.txt.lzw -o FOO.txt
+	diff -s FOO.txt tests/Taming.txt 
+
+ 
+cppcheck:
+	@cppcheck --verbose --error-exitcode=1 --enable=warning,performance,portability .
+
+backup:
+	@echo -e $(YELLOW)Making backup$(NC)
+	tar -cJf ../$(notdir $(CURDIR))-`date +"%Y-%m"`.tar.xz ../$(notdir $(CURDIR))
+
+clean:
+	@echo -e $(YELLOW)Cleaning$(NC)
+	rm -f $(PROG) afl-*-driver core core.* FOO.txt FOO.txt.lzw
