@@ -237,7 +237,8 @@ lzw_string_table_lookup(struct lzw_state *state, uint8_t *prefix, size_t len, co
 		}
 	}
 
-  // printf("Looking up <prefix:`%.*s', len:%zu> -> <found:%s, code:%d>\n", (int)(len), prefix, len, found ? "t" : "f", found ? *code : -1);
+  if (gentrace)
+    printf("Looking up <prefix:`%.*s', len:%zu> -> <found:%s, code:%d>\n", (int)(len), prefix, len, found ? "t" : "f", found ? *code : -1);
 	return found;
 }
 
@@ -315,10 +316,10 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 			)
       {
 				if (state->tree.code_width < LZW_MAX_CODE_WIDTH) {
-					// printf("DEBUG: Expanding bitwidth to %d\n", state->tree.code_width + 1);
+					printf("DEBUG: Expanding bitwidth to %d\n", state->tree.code_width + 1);
 					++state->tree.code_width;
 				} else {
-					// printf("DEBUG: Max code-width reached -- Issuing clear/reset\n");
+					printf("DEBUG: Max code-width reached -- Issuing clear/reset\n");
 					lzw_flush_reservoir(state, dest, false);
 					lzw_output_code(state, CODE_CLEAR);
 					lzw_reset(state);

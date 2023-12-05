@@ -15,6 +15,7 @@ static bool compress = false;
 static size_t maxlen = 0;
 
 bool verbose = false;
+bool gentrace = false;
 
 static void print_version(void) {
 	printf("%s\n", LZW_EDDY_VERSION);
@@ -43,6 +44,7 @@ parse_args(int argc, char **argv)
     {"maxlen", required_argument, 0, 'm'},
     {"verbose", no_argument, 0, 'v'},
     {"version", no_argument, 0, 'V'},
+    {"gentrace", no_argument, 0, 'g'},
     {0, 0, 0, 0} // Terminating entry
     };
   int option;
@@ -74,6 +76,10 @@ parse_args(int argc, char **argv)
 
     case 'v':
       verbose = true;
+      break;
+
+    case 'g':
+      gentrace = true;
       break;
 
     case 'V':

@@ -16,7 +16,8 @@
 #define LZW_EDDY_PATCH_VERSION 0
 #define LZW_EDDY_VERSION "1.1.0-dev"
 
-#define LZW_MIN_CODE_WIDTH 9
+#define LZW_MIN_CODE_WIDTH 12
+//#define LZW_MIN_CODE_WIDTH 9
 // 9 to 16-bit codes should all work, but 12 is the default for a reason.
 // Going beyond 16-bit codes would require code changes. More isn't better either.
 #ifndef LZW_MAX_CODE_WIDTH
@@ -107,6 +108,9 @@ ssize_t lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t
 
 // dump lots of stats about the compression/decompression
 extern bool verbose;
+
+// generate a side-channel trace
+extern bool gentrace;
 
 #endif /* LZW_H */
 
