@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <assert.h>
 #include <stdbool.h>
+#include <ctype.h>
 
 #include "lzw.h"
 
@@ -90,6 +91,70 @@ const char *lzw_strerror(enum lzw_errors errnum) {
 	}
 	return errstr;
 }
+
+char
+lzw_node_type(struct lzw_state *state, code_t code)
+{
+  if (code < CODE_CLEAR)
+    return 'c';
+  else if (code == CODE_CLEAR)
+    return 's';
+  else if (code == CODE_EOF)
+    return 's';
+  else
+    return '#';
+}
+
+void
+lzw_print_node(struct lzw_state *state, code_t code)
+{
+  lzw_node node = state->tree.node[code];
+  lzw_node parent = lzw_node_parent(node);
+  if (parent != 0)
+    lzw_print_node(state, parent);
+
+  unsigned char c = (char)lzw_node_symbol(node);
+  switch (c)
+  {
+  case '\n':
+    printf("\\n");
+    break;
+
+  case '\r':
+    printf("\\r");
+    break;
+
+  case '\t':
+    printf("\\t");
+    break;
+
+  default:
+    if (isprint(c))
+      printf("%c", c);
+    else
+      printf("\\x%02x", (unsigned int)c);
+  }
+}
+
+void
+lzw_print_table(struct lzw_state *state)
+{
+  printf("TABLE start\n");
+  for (code_t code=0; code < (1UL << state->tree.code_width); code++)
+  {
+    if (code == CODE_CLEAR)
+      printf("[%5d] type: %c, len: %2d, string: CODE_CLEAR\n", code, lzw_node_type(state, code), 1);
+    else if (code == CODE_EOF)
+      printf("[%5d] type: %c, len: %2d, string: CODE_EOF\n", code, lzw_node_type(state, code), 1);
+    else
+    {
+      printf("[%5d] type: %c, len: %2d, string: `", code, lzw_node_type(state, code), lzw_node_prefix_len(state->tree.node[code])+1);
+      lzw_print_node(state, code); printf("'\n");
+    }
+  }
+  printf("TABLE end\n");
+}
+
 
 ssize_t lzw_decompress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, size_t dlen) {
 	if (state->was_init == false)
@@ -237,17 +302,34 @@ lzw_string_table_lookup(struct lzw_state *state, uint8_t *prefix, size_t len, co
 		}
 	}
 
-  if (gentrace)
-    printf("Looking up <prefix:`%.*s', len:%zu> -> <found:%s, code:%d>\n", (int)(len), prefix, len, found ? "t" : "f", found ? *code : -1);
 	return found;
 }
 
-inline static void lzw_output_code(struct lzw_state *state, code_t code) {
+static
+void lzw_output_code(struct lzw_state *state, code_t code)
+{
 	assert(state->bitres_len + state->tree.code_width <= sizeof(bitres_t)*8); // maybe increase size of bitres_t?
+
 	state->bitres |= code << state->bitres_len;
 	state->bitres_len += state->tree.code_width;
 	state->tree.prev_code = code;
 
+  if (gentrace)
+  {
+    switch (code)
+    {
+    case CODE_CLEAR:
+      printf("EMIT   type: %c, code: %5d, len: %2d, string: CODE_CLEAR\n", lzw_node_type(state, code), code, 1);
+      break;
+
+    case CODE_EOF:
+      printf("EMIT   type: %c, code: %5d, len: %2d, string: CODE_EOF\n", lzw_node_type(state, code), code, 1);
+      break;
+
+    default:
+      printf("EMIT   type: %c, code: %5d, len: %2d, string: `", lzw_node_type(state, code), code, lzw_node_prefix_len(state->tree.node[code])+1); lzw_print_node(state, code); printf("'\n");
+    }
+  }
 	// printf("<CODE:%d width=%d reservoir:%02d/%zu:%02x>\n", code, state->tree.code_width, state->bitres_len, sizeof(bitres_t)*8, state->bitres);
 }
 
@@ -316,20 +398,22 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 			)
       {
 				if (state->tree.code_width < LZW_MAX_CODE_WIDTH) {
-					printf("DEBUG: Expanding bitwidth to %d\n", state->tree.code_width + 1);
+					if (gentrace)
+            printf("DEBUG: Expanding bitwidth to %d\n", state->tree.code_width + 1);
 					++state->tree.code_width;
 				} else {
-					printf("DEBUG: Max code-width reached -- Issuing clear/reset\n");
+					// if (gentrace)
+          //  printf("DEBUG: Max code-width reached -- Issuing clear/reset\n");
 					lzw_flush_reservoir(state, dest, false);
 					lzw_output_code(state, CODE_CLEAR);
+          if (gentrace)
+            lzw_print_table(state);
 					lzw_reset(state);
 					lzw_flush_reservoir(state, dest, false);
 					state->tree.next_code = CODE_EOF; // XXX: Required for compatibility with puzznic.
 				}
 			}
-
 			assert(state->tree.next_code < LZW_MAX_CODES);
-			// printf("New prefix from src[%zu], adding symbol '%c' (%02x) as code %d /w parent %d\n", state->rptr + prefix_end, symbol, symbol, state->tree.next_code, parent);
 			state->tree.node[state->tree.next_code++] = lzw_make_node(symbol, parent, parent_len);
 
 			if (parent_len > state->longest_prefix) {
@@ -340,6 +424,16 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 			prefix_end = 0;
 
 			lzw_flush_reservoir(state, dest, false);
+
+			if (gentrace)
+      {
+        code_t code = state->tree.next_code-1;
+        printf("INSERT type: I, code: %5d, len: %2d, string: `", code, lzw_node_prefix_len(state->tree.node[code])+1); lzw_print_node(state, code); printf("'\n");
+        // printf("INSERT @ %5d string: ", state->tree.next_code-1); lzw_print_node(state, state->tree.next_code-1); printf("\n");
+        // printf("New prefix from src[%zu], adding symbol '%c' (%02x) as code %d w/ parent %d parent len %d\n",
+        //        state->rptr + prefix_end, symbol, symbol, state->tree.next_code-1, parent, parent_len);
+        // lzw_print_node(state, state->tree.next_code-1); printf("\n");
+      }
 		}
 	}
 	if (prefix_end != 0) {
