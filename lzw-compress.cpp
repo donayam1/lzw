@@ -1,7 +1,3 @@
-#define LZW_EDDY_IMPLEMENTATION
-// #define LZW_MAX_CODE_WIDTH 14
-#include "lzw.h"
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +5,8 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <errno.h>
+
+#include "lzw.h"
 
 static const char *infile;
 static const char *outfile;
