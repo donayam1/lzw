@@ -227,8 +227,15 @@ int main(int argc, char *argv []) {
            LZW_MIN_CODE_WIDTH, LZW_MAX_CODE_WIDTH, LZW_MAX_CODES, sizeof(struct lzw_state));
   }
 
-	if (!infile || !outfile)
+	if (!infile)
   {
+    fprintf(stderr, "ERROR: no input file specified.\n");
+    print_usage();
+		return 1;
+	}
+	if (!outfile)
+  {
+    fprintf(stderr, "ERROR: no output file specified.\n");
     print_usage();
 		return 1;
 	}
