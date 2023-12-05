@@ -5,60 +5,97 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <errno.h>
+#include <getopt.h>
 
 #include "lzw.h"
 
-static const char *infile;
-static const char *outfile;
-static int compress = 0;
+static const char *infile = NULL;
+static const char *outfile = NULL;
+static bool compress = false;
 static size_t maxlen = 0;
+
+bool verbose = false;
 
 static void print_version(void) {
 	printf("%s\n", LZW_EDDY_VERSION);
 }
 
 static void print_banner(void) {
-	printf("lzw-compress ");
+	printf("lzw-compress: ");
 	print_version();
 }
 
-static int parse_args(int argc, char **argv) {
-	for (int i=1 ; i < argc ; ++i) {
-		const char *arg = argv[i];
-		// "argv[argc] shall be a null pointer", section 5.1.2.2.1
-		const char *value = argv[i+1];
+static void
+print_usage(void)
+{
+  fprintf(stderr, "USAGE: lzw-compress -c file|-d file -o outfile [-m maxlen] [--verbose] [--version]\n");
+}
 
-		if (arg && *arg == '-') {
-			++arg;
-			if (value) {
-				switch (*arg) {
-					case 'c':
-						compress = 1;
-						infile = value;
-						break;
-					case 'd':
-						/* fallthrough */
-					case 'x':
-						compress = 0;
-						infile = value;
-						break;
-					case 'o':
-						outfile = value;
-						break;
-					case 'm':
-						maxlen = atoi(value);
-						break;
-				}
-			} else {
-				if (*arg == 'v' || *arg == 'V' || strcmp(arg, "-version") == 0) {
-					print_version();
-					exit(0);
-				}
-			}
-		}
-	}
+static bool
+parse_args(int argc, char **argv)
+{
+  // Define long options
+  static struct option long_options[] = {
+    {"compress", required_argument, 0, 'c'},
+    {"decompress", required_argument, 0, 'd'},
+    {"extract", required_argument, 0, 'd'},
+    {"output", required_argument, 0, 'o'},
+    {"maxlen", required_argument, 0, 'm'},
+    {"verbose", no_argument, 0, 'v'},
+    {"version", no_argument, 0, 'V'},
+    {0, 0, 0, 0} // Terminating entry
+    };
+  int option;
+  int optionIndex = 0;
 
-	return 0;
+
+  // Parse command-line options using getopt_long
+  while ((option = getopt_long(argc, argv, "c:d:o:m:vV", long_options, &optionIndex)) != -1)
+  {
+    switch (option)
+    {
+    case 'c':
+      compress = true;
+      infile = optarg;
+      break;
+
+    case 'd':
+      compress = false;
+      infile = optarg;
+      break;
+
+    case 'o':
+      outfile = optarg;
+      break;
+
+    case 'm':
+		  maxlen = atoi(optarg);
+		  break;
+
+    case 'v':
+      verbose = true;
+      break;
+
+    case 'V':
+      print_version();
+      exit(0);
+
+    case '?':
+      // Error handling for unknown options
+      return false;
+
+    default:
+      // Error handling for unexpected cases
+      return false;
+    }
+  }
+
+  if (optind != argc)
+  {
+    fprintf(stderr, "ERROR: unexpected tail operands on command line.\n");
+    return false;
+  }
+  return true;
 }
 
 static void lzw_compress_file(const char *srcfile, const char *destfile) {
@@ -72,7 +109,8 @@ static void lzw_compress_file(const char *srcfile, const char *destfile) {
 	long slen = ftell(ifile);
 	fseek(ifile, 0, SEEK_SET);
 
-	printf("Compressing %zu bytes.\n", (size_t)slen);
+	if (verbose)
+    printf("Compressing %zu bytes.\n", (size_t)slen);
 	FILE *ofile = fopen(destfile, "wb");
 	if (ofile) {
 		uint8_t *src = (uint8_t *)malloc(slen);
@@ -98,11 +136,11 @@ static void lzw_compress_file(const char *srcfile, const char *destfile) {
 			fwrite(dest, res, 1, ofile);
 			written += res;
 		}
-		if (res == 0) {
-			printf("%zd bytes written to output, reduction=%2.02f%% (longest prefix=%zu).\n",
-					written,
-					(1.0f - ((float)written/slen)) * 100.0f,
-					state.longest_prefix);
+		if (res == 0)
+    {
+      if (verbose)
+			  printf("%zd bytes written to output, reduction=%2.02f%% (longest prefix=%zu).\n",
+					     written, (1.0f - ((float)written/slen)) * 100.0f, state.longest_prefix);
 		} else if (res < 0) {
 			fprintf(stderr, "Compression returned error: %s (err: %zd)\n", lzw_strerror((enum lzw_errors)res), res);
 		}
@@ -126,7 +164,8 @@ static void lzw_decompress_file(const char *srcfile, const char *destfile) {
 	fseek(ifile, 0, SEEK_SET);
 
 	if (slen > 0) {
-		printf("Decompressing %zu bytes.\n", (size_t)slen);
+		if (verbose)
+      printf("Decompressing %zu bytes.\n", (size_t)slen);
 		FILE *ofile = stdout;
 		if (strcmp(destfile, "-") != 0) {
 			ofile = fopen(destfile, "wb");
@@ -157,11 +196,11 @@ static void lzw_decompress_file(const char *srcfile, const char *destfile) {
 				fwrite(dest, res, 1, ofile);
 				written += res;
 			}
-			if (res == 0) {
-				printf("%zd bytes written to output, expansion=%2.2f%% (longest prefix=%zu).\n",
-					written,
-					((float)written/slen - 1.0f) * 100.0f,
-					state.longest_prefix);
+			if (res == 0)
+      {
+        if (verbose)
+				  printf("%zd bytes written to output, expansion=%2.2f%% (longest prefix=%zu).\n",
+                 written, ((float)written/slen - 1.0f) * 100.0f, state.longest_prefix);
 			} else if (res < 0) {
 				fprintf(stderr, "Decompression returned error: %s (err: %zd)\n", lzw_strerror((enum lzw_errors)res), res);
 			}
@@ -175,19 +214,23 @@ static void lzw_decompress_file(const char *srcfile, const char *destfile) {
 }
 
 int main(int argc, char *argv []) {
-	parse_args(argc, argv);
+	if (!parse_args(argc, argv))
+  {
+    print_usage();
+    return 1;
+  }
 
-	print_banner();
+  if (verbose)
+  {
+	  print_banner();
+	  printf("Compiled Configuration: LZW_MIN_CODE_WIDTH=%d, LZW_MAX_CODE_WIDTH=%d, LZW_MAX_CODES=%lu, sizeof(lzw_state)=%zu\n",
+           LZW_MIN_CODE_WIDTH, LZW_MAX_CODE_WIDTH, LZW_MAX_CODES, sizeof(struct lzw_state));
+  }
 
-	if (!infile || !outfile) {
-		printf("Usage: %s -c file|-d file -o outfile\n", argv[0]);
-		printf("Compiled Configuration:\n LZW_MIN_CODE_WIDTH=%d, LZW_MAX_CODE_WIDTH=%d, LZW_MAX_CODES=%lu, sizeof(lzw_state)=%zu\n",
-			LZW_MIN_CODE_WIDTH,
-			LZW_MAX_CODE_WIDTH,
-			LZW_MAX_CODES,
-			sizeof(struct lzw_state)
-		);
-		return EXIT_SUCCESS;
+	if (!infile || !outfile)
+  {
+    print_usage();
+		return 1;
 	}
 
 	if (compress) {
@@ -196,5 +239,5 @@ int main(int argc, char *argv []) {
 		lzw_decompress_file(infile, outfile);
 	}
 
-	return EXIT_SUCCESS;
+	return 0;
 }

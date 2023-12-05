@@ -22,17 +22,17 @@ $(PROG): $(OBJS)
 	$(CXX) $(CFLAGS) -o $(PROG) $(OBJS)
 
 test: build 
-	./$(PROG) -c tests/AaAx64.txt -o FOO.txt.lzw
-	./$(PROG) -d FOO.txt.lzw -o FOO.txt
+	./$(PROG) --verbose -c tests/AaAx64.txt -o FOO.txt.lzw
+	./$(PROG) --verbose -d FOO.txt.lzw -o FOO.txt
 	diff -s FOO.txt tests/AaAx64.txt 
-	./$(PROG) -c tests/abra.txt -o FOO.txt.lzw
-	./$(PROG) -d FOO.txt.lzw -o FOO.txt
+	./$(PROG) --verbose -c tests/abra.txt -o FOO.txt.lzw
+	./$(PROG) --verbose -d FOO.txt.lzw -o FOO.txt
 	diff -s FOO.txt tests/abra.txt 
-	./$(PROG) -c tests/lzw.h.txt -o FOO.txt.lzw
-	./$(PROG) -d FOO.txt.lzw -o FOO.txt
+	./$(PROG) --verbose -c tests/lzw.h.txt -o FOO.txt.lzw
+	./$(PROG) --verbose -d FOO.txt.lzw -o FOO.txt
 	diff -s FOO.txt tests/lzw.h.txt 
-	./$(PROG) -c tests/Taming.txt -o FOO.txt.lzw
-	./$(PROG) -d FOO.txt.lzw -o FOO.txt
+	./$(PROG) --verbose -c tests/Taming.txt -o FOO.txt.lzw
+	./$(PROG) --verbose -d FOO.txt.lzw -o FOO.txt
 	diff -s FOO.txt tests/Taming.txt 
 
  

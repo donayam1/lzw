@@ -4,6 +4,7 @@
 
 	See https://github.com/eloj/lzw-eddy
 */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
@@ -197,8 +198,10 @@ ssize_t lzw_decompress(struct lzw_state *state, uint8_t *src, size_t slen, uint8
 	return wptr;
 }
 
-static bool lzw_string_table_lookup(struct lzw_state *state, uint8_t *prefix, size_t len, code_t *code) {
-	// printf("Looking up prefix '%.*s' from %p to %p (len=%zu)\n", (int)(len), prefix, prefix, prefix+len, len);
+static bool
+lzw_string_table_lookup(struct lzw_state *state, uint8_t *prefix, size_t len, code_t *code)
+{
+  bool found = false;
 	assert (len > 0);
 
 	if (len == 1) {
@@ -209,26 +212,33 @@ static bool lzw_string_table_lookup(struct lzw_state *state, uint8_t *prefix, si
 	// PERF: This is slow, we should store an array of hashes to use as an initial comparison before walking the tree.
 	// NOTE: It's imperative that we search newest to oldest. When limiting the prefix length, we'll
 	// end up with duplicate prefixes, and only the newest code is valid for the decoder to stay in sync.
-	for (size_t i=state->tree.next_code - 1 ; i >= CODE_FIRST ; --i) {
+	for (size_t i=state->tree.next_code - 1 ; i >= CODE_FIRST ; --i)
+  {
 		assert(i < LZW_MAX_CODES);
 		lzw_node node = state->tree.node[i];
 
-		if (len - 1 == lzw_node_prefix_len(node)) {
-			for (size_t j=0 ; j < len ; ++j) {
-				if (prefix[len-j-1] != lzw_node_symbol(node)) {
+		if (len - 1 == lzw_node_prefix_len(node))
+    {
+			for (size_t j=0 ; j < len ; ++j)
+      {
+				if (prefix[len-j-1] != lzw_node_symbol(node))
 					break;
-				}
-				if (lzw_node_prefix_len(node) == 0) {
+				if (lzw_node_prefix_len(node) == 0)
+        {
 					*code = (code_t)i;
 					assert(j == len - 1);
-					return true;
+					found = true;
+          break;
 				}
 				node = state->tree.node[lzw_node_parent(node)];
 			}
+      if (found)
+        break;
 		}
 	}
 
-	return false;
+  // printf("Looking up <prefix:`%.*s', len:%zu> -> <found:%s, code:%d>\n", (int)(len), prefix, len, found ? "t" : "f", found ? *code : -1);
+	return found;
 }
 
 inline static void lzw_output_code(struct lzw_state *state, code_t code) {
@@ -260,8 +270,11 @@ static void lzw_flush_reservoir(struct lzw_state *state, uint8_t *dest, bool fin
 	}
 }
 
-ssize_t lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, size_t dlen) {
-	if (state->was_init == false) {
+ssize_t
+lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, size_t dlen)
+{
+	if (state->was_init == false)
+  {
 		lzw_init(state);
 		lzw_output_code(state, CODE_CLEAR);
 	}
@@ -270,9 +283,11 @@ ssize_t lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t
 	size_t prefix_end = 0;
 	state->wptr = 0;
 
-	while (state->rptr + prefix_end < slen) {
+	while (state->rptr + prefix_end < slen)
+  {
 		// Ensure we have enough space for flushing codes.
-		if (state->wptr + (state->tree.code_width >> 3) + 1 + 2 + 2 > dlen) { // Also reserve bits for worst-case 16-bit CLEAR + EOF code
+		if (state->wptr + (state->tree.code_width >> 3) + 1 + 2 + 2 > dlen) // Also reserve bits for worst-case 16-bit CLEAR + EOF code
+    {
 			return state->wptr;
 		}
 
@@ -280,7 +295,8 @@ ssize_t lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t
 		// lookup prefix in string table
 		bool overlong = ((state->longest_prefix_allowed > 0) && (prefix_end >= state->longest_prefix_allowed));
 		bool existing_code = lzw_string_table_lookup(state, src + state->rptr, prefix_end, &code);
-		if (!existing_code || overlong) {
+		if (!existing_code || overlong)
+    {
 			assert(code != CODE_CLEAR);
 			assert(code != CODE_EOF);
 
@@ -296,7 +312,8 @@ ssize_t lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t
 #if LZW_MAX_CODE_WIDTH == 16
 				|| (state->tree.next_code == LZW_MAX_CODES - 1) /* special case for wrapping on 16-bit code_t */
 #endif
-			) {
+			)
+      {
 				if (state->tree.code_width < LZW_MAX_CODE_WIDTH) {
 					// printf("DEBUG: Expanding bitwidth to %d\n", state->tree.code_width + 1);
 					++state->tree.code_width;
