@@ -131,7 +131,7 @@ static void lzw_compress_file(const char *srcfile, const char *destfile) {
 			exit(1);
 		}
 		uint8_t dest[4096];
-
+//-c /home/donayam/Documents/lzw-compress/tests/AaAx64.txt -o /home/donayam/Documents/lzw-compress/FOO.txt.lzw
 		struct lzw_state state;
 		if (maxlen > 0) {
 			state.longest_prefix_allowed = maxlen;
