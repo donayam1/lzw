@@ -46,7 +46,8 @@ struct lzw_string_table {
 	uint32_t code_width;
 	code_t next_code;
 	code_t prev_code;
-	lzw_node node[LZW_MAX_CODES]; // 16K at 12-bit codes.
+	lzw_node node[LZW_MAX_CODES];  // 16K at 12-bit codes.
+  uint64_t count[LZW_MAX_CODES]; // how many times did we emit entry N?
 };
 
 struct lzw_state {
@@ -106,11 +107,17 @@ ssize_t lzw_decompress(struct lzw_state *state, uint8_t *src, size_t slen, uint8
 */
 ssize_t lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, size_t dlen);
 
+// print a compression table node
+void lzw_print_node(struct lzw_state *state, code_t code);
+
 // dump lots of stats about the compression/decompression
 extern bool verbose;
 
 // generate a side-channel trace
 extern bool gentrace;
+
+// dump the compression table when it fills
+extern bool dumptable;
 
 #endif /* LZW_H */
 

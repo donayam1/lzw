@@ -16,6 +16,7 @@ static size_t maxlen = 0;
 
 bool verbose = false;
 bool gentrace = false;
+bool dumptable = false;
 
 static void print_version(void) {
 	printf("%s\n", LZW_EDDY_VERSION);
@@ -29,7 +30,7 @@ static void print_banner(void) {
 static void
 print_usage(void)
 {
-  fprintf(stderr, "USAGE: lzw-compress -c file|-d file -o outfile [-m maxlen] [--verbose] [--version]\n");
+  fprintf(stderr, "USAGE: lzw-compress -c file|-d file -o outfile [-m maxlen] [--gentrace] [--dumptable] [--verbose] [--version]\n");
 }
 
 static bool
@@ -45,6 +46,7 @@ parse_args(int argc, char **argv)
     {"verbose", no_argument, 0, 'v'},
     {"version", no_argument, 0, 'V'},
     {"gentrace", no_argument, 0, 'g'},
+    {"dumptable", no_argument, 0, 't'},
     {0, 0, 0, 0} // Terminating entry
     };
   int option;
@@ -52,7 +54,7 @@ parse_args(int argc, char **argv)
 
 
   // Parse command-line options using getopt_long
-  while ((option = getopt_long(argc, argv, "c:d:o:m:vV", long_options, &optionIndex)) != -1)
+  while ((option = getopt_long(argc, argv, "c:d:o:m:vVgt", long_options, &optionIndex)) != -1)
   {
     switch (option)
     {
@@ -80,6 +82,10 @@ parse_args(int argc, char **argv)
 
     case 'g':
       gentrace = true;
+      break;
+
+    case 't':
+      dumptable = true;
       break;
 
     case 'V':

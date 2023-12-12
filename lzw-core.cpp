@@ -53,11 +53,26 @@ static inline uint32_t mask_from_width(uint32_t width) {
 	return (1UL << width)-1;
 }
 
-static void lzw_reset(struct lzw_state *state) {
+static void
+lzw_reset(struct lzw_state *state, bool first)
+{
 	state->tree.prev_code = CODE_EOF;
 	state->tree.next_code = CODE_FIRST;
 	state->tree.code_width = LZW_MIN_CODE_WIDTH;
 	state->must_reset = false;
+
+  if (dumptable && !first)
+  {
+    // dump tree stats
+    for (unsigned i=0; i < LZW_MAX_CODES; i++)
+    {
+      printf("node[%5d] = %6ld  (substr: '", i, state->tree.count[i]); lzw_print_node(state, i); printf("')\n");
+    }
+  }
+
+  // reset counter stats
+  for (unsigned i=0; i < LZW_MAX_CODES; i++)
+    state->tree.count[i] = 0;
 }
 
 static void lzw_init(struct lzw_state *state) {
@@ -68,7 +83,7 @@ static void lzw_init(struct lzw_state *state) {
 	state->bitres = 0;
 	state->bitres_len = 0;
 	state->was_init = true;
-	lzw_reset(state);
+	lzw_reset(state, /* first */true);
 }
 
 const char *lzw_strerror(enum lzw_errors errnum) {
@@ -187,7 +202,7 @@ ssize_t lzw_decompress(struct lzw_state *state, uint8_t *src, size_t slen, uint8
 
 		if (code == CODE_CLEAR) {
 			if (state->tree.next_code != CODE_FIRST)
-				lzw_reset(state);
+				lzw_reset(state, false);
 			continue;
 		} else if (code == CODE_EOF) {
 			break;
@@ -314,6 +329,7 @@ void lzw_output_code(struct lzw_state *state, code_t code)
 	state->bitres_len += state->tree.code_width;
 	state->tree.prev_code = code;
 
+  state->tree.count[code]++;
   if (gentrace)
   {
     switch (code)
@@ -408,7 +424,7 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 					lzw_output_code(state, CODE_CLEAR);
           if (gentrace)
             lzw_print_table(state);
-					lzw_reset(state);
+					lzw_reset(state, false);
 					lzw_flush_reservoir(state, dest, false);
 					state->tree.next_code = CODE_EOF; // XXX: Required for compatibility with puzznic.
 				}
