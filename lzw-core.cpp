@@ -357,12 +357,10 @@ lzw_string_table_lookup(struct lzw_state *state, uint8_t *prefix, size_t len, co
 static
 void lzw_output_code(struct lzw_state *state, code_t code)
 {
-	assert(state->bitres_len + state->tree.code_width <= sizeof(bitres_t)*8); // maybe increase size of bitres_t?
-	printf("\nbitres=%d, bitres_len=%d, code width=%d,code=%d\n",state->bitres,state->bitres_len,state->tree.code_width,code);
+	assert(state->bitres_len + state->tree.code_width <= sizeof(bitres_t)*8); // maybe increase size of bitres_t?	
 	state->bitres |= code << state->bitres_len;
 	state->bitres_len += state->tree.code_width;
-	state->tree.prev_code = code;
-	printf("bitres=%d, bitres_len=%d, code width=%d\n",state->bitres,state->bitres_len,state->tree.code_width);
+	state->tree.prev_code = code;	
   if (gentrace)
   {
     switch (code)
@@ -386,15 +384,14 @@ static void lzw_flush_reservoir(struct lzw_state *state, uint8_t *dest, bool fin
 	// SECURITY: We assume we have enough space left in dest!
 
 	// Write codes to output.
-	while (state->bitres_len >= 8) {
+	while (state->bitres_len >= 8) {		
 		dest[state->wptr++] = state->bitres & 0xFF;
 		state->bitres >>= 8;
 		state->bitres_len -= 8;
 		// printf("DEBUG: Flushed: %02x, reservoir:%02d/%zu:%02x\n", dest[state->wptr-1], state->bitres_len, sizeof(bitres_t)*8, state->bitres);
 	}
 
-	if (final && state->bitres_len > 0) {
-		// printf("DEBUG: Flushing last %d bits.\n", state->bitres_len);
+	if (final && state->bitres_len > 0) {				
 		dest[state->wptr++] = state->bitres;
 		state->bitres = 0;
 		state->bitres_len = 0;
@@ -405,8 +402,7 @@ static void lzw_flush_reservoir(struct lzw_state *state, uint8_t *dest, bool fin
 ssize_t
 lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, size_t dlen)
 {
-	// lzw_print_state(state);
-	printf("\nWASRESET...%ld\n",CODE_CLEAR);
+		
 	if (state->was_init == false)
     {
 		lzw_init(state);
@@ -463,7 +459,7 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 
 				// Output code _before_ we potentially change the bit-width.
 				lzw_output_code(state, parent);
-				printf("outputed %ld",parent);
+				printf("\noutputed %d",parent);
 				// Handle code width expansion.
 				if (state->tree.next_code == (1UL << state->tree.code_width)
 				#if LZW_MAX_CODE_WIDTH == 16
@@ -477,9 +473,7 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 						++state->tree.code_width;
 						
 					} else {
-						printf("about to rest %ld, width=%d",code,state->tree.next_code);
-						// if (gentrace)
-						//  printf("DEBUG: Max code-width reached -- Issuing clear/reset\n");
+												
 						lzw_flush_reservoir(state, dest, false);
 						lzw_output_code(state, CODE_CLEAR);
 						if (gentrace)
@@ -515,10 +509,9 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 				}
 		}
 	}
-	printf("Prefix end = %ld",prefix_end);
+	
 	if (prefix_end != 0) {
-		printf("Last code = %d",code);
-		// printf("DEBUG: Last prefix existed, writing existing code %d to stream\n", code);
+				
 		lzw_output_code(state, code);
 		lzw_flush_reservoir(state, dest, false);
 		state->rptr += prefix_end;
@@ -530,7 +523,7 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 	if ((state->rptr + prefix_end == slen && state->tree.prev_code != CODE_EOF)
 		// This happens to be true if we're called with slen=0, but only the first time as we now flush the bits.
 		|| (state->wptr == 0 && state->bitres_len > 0)) {
-		printf("Special last Code");
+		
 		lzw_output_code(state, CODE_EOF);
 		lzw_flush_reservoir(state, dest, true);
 	}

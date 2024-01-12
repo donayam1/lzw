@@ -148,6 +148,7 @@ static void lzw_compress_file(const char *srcfile, const char *destfile) {
 			fwrite(dest, res, 1, ofile);
 			written += res;
 		}
+		printf("\n%zd bytes written to output",written);
 		if (res == 0)
     	{
      		if (verbose)

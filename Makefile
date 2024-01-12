@@ -37,7 +37,7 @@ test: build
 
  
 data: build 
-	./$(PROG)  -c tests/lzw.h.txt -o FOO.txt.lzw -t
+	./$(PROG)  -c tests/lzw.h.txt -o FOO.txt.lzw
 
 clean:
 	@echo -e $(YELLOW)Cleaning$(NC)
