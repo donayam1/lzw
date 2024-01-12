@@ -1,8 +1,10 @@
 CODE_CLEAR = 256
 CODE_EOF = CODE_CLEAR + 1
-FIRST_CODE = CODE_EOF +1 
+CODE_FIRST = CODE_EOF +1 
+MAX_CODE_WIDTH = 12 
+MAX_CODE = 1<<MAX_CODE_WIDTH 
 
-text="ABRACADABRA!!!\n"
+text = open("tests/lzw.h.txt").read()
 table={chr(i):i for i in range(0,256)}
 
 class Context:
@@ -13,7 +15,7 @@ class Context:
     self.out_buff = [] 
 
 '''
-    writes the result from the bit output buffer to the final output buffer
+  writes the result from the bit output buffer to the final output buffer
 '''
 def flush_reservior(context,last=False):
    
@@ -27,35 +29,55 @@ def flush_reservior(context,last=False):
     context.bitres = 0 
     context.bitres_len = 0 
 
+'''
+  Write the code to the bit reserviour 
+'''
 def output(code,context):
   context.bitres |= code << context.bitres_len 
   context.bitres_len += 12 
 
 def compress(text,start_index=0):
-
     curr_text = ""
-    curr_code = FIRST_CODE
+    curr_code = CODE_FIRST
     context = Context()
 
     output(CODE_CLEAR,context) 
 
-    for c in text:
-        curr_text += c     
+    for i,c in enumerate(text):
+        curr_text += c  # append the next character to the existing prefix prefix + symbol    
         print("\n",curr_text)
         if curr_text == '!!':
           x = 5
-        if table.get(curr_text) is not None:
+        if table.get(curr_text) is not None: # if the current text is in the table, no need to ouput anything yet find a longer text match 
             continue
         else:
-            table[curr_text] = curr_code 
-            parent_code = table.get(curr_text[:-1])
-            
+
+            '''
+               Here, when the curr_code reaches the max_code_width, 
+               we are creating a code max_code_width (4096). However, the next
+               logic will detect this and reset the table so this should be ok               
+            '''
+            table[curr_text] = curr_code #add prefix + symbol to the table 
+            parent_code = table.get(curr_text[:-1]) #output code for the prefix 
+            print("outputted",parent_code)
             output(parent_code,context)
             flush_reservior(context)
 
-            curr_code += 1 
-            curr_text = curr_text[-1]      
-  
+              
+            if curr_code == MAX_CODE:
+              print("About to rest=",parent_code, curr_code)
+              output(CODE_CLEAR,context) #reset since we have reached the maximum code size 
+              flush_reservior(context)
+              table.clear()
+              for i in range(0,256):
+                table[chr(i)]= i 
+              curr_code = CODE_EOF  
+              
+            curr_code += 1 #the next code to output should be previous code + 1
+            curr_text = curr_text[-1]   #make the symbol prefix  
+              
+            
+            
     if len(curr_text) > 0:
         output(table.get(curr_text),context)
         flush_reservior(context)
@@ -66,6 +88,10 @@ def compress(text,start_index=0):
 
     hex_numbers = [hex(num) for num in context.out_buff]
     print(hex_numbers)
-  
+    with open("data3.txt",'wb') as file:      
+      file.write(bytes(context.out_buff))
+      
+      
+    return 0
 
 compress(text)

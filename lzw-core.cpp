@@ -463,7 +463,7 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 
 				// Output code _before_ we potentially change the bit-width.
 				lzw_output_code(state, parent);
-
+				printf("outputed %ld",parent);
 				// Handle code width expansion.
 				if (state->tree.next_code == (1UL << state->tree.code_width)
 				#if LZW_MAX_CODE_WIDTH == 16
@@ -477,6 +477,7 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 						++state->tree.code_width;
 						
 					} else {
+						printf("about to rest %ld, width=%d",code,state->tree.next_code);
 						// if (gentrace)
 						//  printf("DEBUG: Max code-width reached -- Issuing clear/reset\n");
 						lzw_flush_reservoir(state, dest, false);

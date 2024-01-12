@@ -7,3 +7,4 @@ FOO.txt.lzw
 *.enc
 *.txt 
 .vscode
+*.hex
