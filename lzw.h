@@ -66,6 +66,13 @@ struct lzw_state {
 	size_t longest_prefix;
 	// Restrict the longest_prefix to this -- optimize for decode buffer size.
 	size_t longest_prefix_allowed;
+
+	// lzw_node getNodeValue(int address){
+	// 	return tree.node[address];
+	// }
+	// void setNodeValue(int address, lzw_node value){
+	// 	tree.node[address] = value;
+	// }
 };
 
 // Translate error code to message.
@@ -111,6 +118,13 @@ extern bool verbose;
 
 // generate a side-channel trace
 extern bool gentrace;
+
+//generate training data for LLM
+extern bool gentraindata;
+
+
+lzw_node getNodeValue(lzw_state state, int address);
+void setNodeValue(lzw_state state, int address, lzw_node value);
 
 #endif /* LZW_H */
 

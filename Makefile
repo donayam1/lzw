@@ -36,6 +36,8 @@ test: build
 	diff -s FOO.txt tests/Taming.txt 
 
  
+data: build 
+	./$(PROG)  -c tests/abra.txt -o FOO.txt.lzw -t
 
 clean:
 	@echo -e $(YELLOW)Cleaning$(NC)

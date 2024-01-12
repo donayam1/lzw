@@ -16,6 +16,7 @@ static size_t maxlen = 0;
 
 bool verbose = false;
 bool gentrace = false;
+bool gentraindata = false;
 
 static void print_version(void) {
 	printf("%s\n", LZW_EDDY_VERSION);
@@ -45,6 +46,7 @@ parse_args(int argc, char **argv)
     {"verbose", no_argument, 0, 'v'},
     {"version", no_argument, 0, 'V'},
     {"gentrace", no_argument, 0, 'g'},
+	{"gentraindata", no_argument, 0, 't'},
     {0, 0, 0, 0} // Terminating entry
     };
   int option;
@@ -52,7 +54,7 @@ parse_args(int argc, char **argv)
 
 
   // Parse command-line options using getopt_long
-  while ((option = getopt_long(argc, argv, "c:d:o:m:vV", long_options, &optionIndex)) != -1)
+  while ((option = getopt_long(argc, argv, "c:d:o:m:vV:t", long_options, &optionIndex)) != -1)
   {
     switch (option)
     {
@@ -81,10 +83,14 @@ parse_args(int argc, char **argv)
     case 'g':
       gentrace = true;
       break;
+	case 't':
+		gentraindata=true;
+		break;
 
     case 'V':
       print_version();
       exit(0);
+
 
     case '?':
       // Error handling for unknown options
@@ -143,8 +149,8 @@ static void lzw_compress_file(const char *srcfile, const char *destfile) {
 			written += res;
 		}
 		if (res == 0)
-    {
-      if (verbose)
+    	{
+     		if (verbose)
 			  printf("%zd bytes written to output, reduction=%2.02f%% (longest prefix=%zu).\n",
 					     written, (1.0f - ((float)written/slen)) * 100.0f, state.longest_prefix);
 		} else if (res < 0) {

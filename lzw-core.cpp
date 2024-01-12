@@ -22,9 +22,15 @@
 #define PREFIXLEN_BITS LZW_MAX_CODE_WIDTH
 #define PREFIXLEN_SHIFT (PARENT_BITS+SYMBOL_BITS)
 #define PREFIXLEN_MASK ((1UL << PREFIXLEN_BITS)-1)
-
-#define CODE_CLEAR (1UL << SYMBOL_BITS)
-#define CODE_EOF (CODE_CLEAR+1)
+/*
+What it is really is the "root size". The actual size, in bits, of the compression codes
+actually changes during compression/decompression, and I will refer to that size here as 
+the "compression size". The initial table is just the codes for all the roots, as usual, 
+but two special codes are added on top of those. The "code size" N is set to max(2,bits-per-pixel). 
+In the table the roots take up slots #0 through #(2**N-1), and the special codes are (2**N) and (2**N + 1). 
+*/
+#define CODE_CLEAR (1UL << SYMBOL_BITS) //256, As for the special codes: <CC> or the clear code, is (2**N)
+#define CODE_EOF (CODE_CLEAR+1) //257, <EOI>, or end-of-information, is (2**N + 1).
 #define CODE_FIRST (CODE_CLEAR+2)
 
 static_assert((LZW_MAX_CODE_WIDTH >= LZW_MIN_CODE_WIDTH), "");
@@ -105,6 +111,16 @@ lzw_node_type(struct lzw_state *state, code_t code)
     return '#';
 }
 
+void lzw_print_state(struct lzw_state *state){
+	printf("bitres = %ld\n",state->bitres);
+	printf("bitres_len = %ld\n",state->bitres_len);
+	printf("longest_prefix = %ld\n",state->longest_prefix);
+	printf("longest_prefix_allowed = %ld\n",state->longest_prefix_allowed);
+	printf("state->tree.code_width = %ld\n",state->tree.code_width);
+	printf("state->tree.prev_code = %ld\n",state->tree.prev_code);
+	printf("state->tree.next_code = %ld\n",state->tree.next_code);
+
+}
 void
 lzw_print_node(struct lzw_state *state, code_t code)
 {
@@ -262,40 +278,73 @@ ssize_t lzw_decompress(struct lzw_state *state, uint8_t *src, size_t slen, uint8
 	}
 	return wptr;
 }
-
+/*
+The function searchs if prefix of length=len exists in the table.
+if  len == 1  
+	then it the prefix is one of the roots(the first 256 chars). So just return it. 
+else
+	start from the current code and compare it with all the codes untill the CODE_FIRST (258)()
+*/
 static bool
 lzw_string_table_lookup(struct lzw_state *state, uint8_t *prefix, size_t len, code_t *code)
 {
-  bool found = false;
+    bool found = false;
 	assert (len > 0);
+	if(gentraindata){
+		printf("\nLook up,Prefix is %ld\n",len);
+		for(int m=0;m<len;m++){
+		    uint8_t x = prefix[m];
+			char c = (char)x;
+			printf("%c",c);
+		}
+		printf("\n");
+	}
 
 	if (len == 1) {
+		if(gentraindata){
+			printf("!%d,",prefix[0]);
+		}
 		*code = state->tree.node[prefix[0]];
+		
 		return true;
 	}
 
 	// PERF: This is slow, we should store an array of hashes to use as an initial comparison before walking the tree.
 	// NOTE: It's imperative that we search newest to oldest. When limiting the prefix length, we'll
 	// end up with duplicate prefixes, and only the newest code is valid for the decoder to stay in sync.
-	for (size_t i=state->tree.next_code - 1 ; i >= CODE_FIRST ; --i)
+	for (size_t i=state->tree.next_code - 1 ; i >= CODE_FIRST ; --i) // start from the lattest code and search up to CODE_FIRST
   	{
 		assert(i < LZW_MAX_CODES);
+		if(gentraindata){
+			printf("->%ld,",i);
+		}
 		lzw_node node = state->tree.node[i];
 
-		if (len - 1 == lzw_node_prefix_len(node))
+		if (len - 1 == lzw_node_prefix_len(node)) //If the prefix length does not much then the string won't match 
     	{
-			for (size_t j=0 ; j < len ; ++j)
+			// compare each character, Since our storage contains (parent code | symbol) after comparing 
+			// the current symbol we need to go to the parent node to get the next symbol until we reach at one of the root symbols 
+			// this loop can be avoided if we store all the prefix symbols(or hash of the symbols) in the table. 
+			// We will be trading memroy for perforamnce,
+			// 
+			for (size_t j=0 ; j < len ; ++j) 
 			{
-				if (prefix[len-j-1] != lzw_node_symbol(node))
+				if (prefix[len-j-1] != lzw_node_symbol(node)) // if any of the symbols don't match brake 
 					break;
-				if (lzw_node_prefix_len(node) == 0)
+				if (lzw_node_prefix_len(node) == 0) // check if we have reached at the root node  
 				{
 						*code = (code_t)i;
-						assert(j == len - 1);
+						//at this point we should have compared all our prefix otherwise something is wrong in the implementation 
+						//so throw an exception. This is because we are comparing for lattest to the oldest code and if we find a full match 
+						//then since this will be the best compression we will be using it
+						assert(j == len - 1); 
 						found = true;
 					break;
 				}
-				node = state->tree.node[lzw_node_parent(node)];
+				if(gentraindata){
+					printf("/%d,",lzw_node_parent(node));
+				}
+				node = state->tree.node[lzw_node_parent(node)]; // find the parent node to find the next symbol in the prefix 
 			}
 			if (found)
        			break;
@@ -309,11 +358,11 @@ static
 void lzw_output_code(struct lzw_state *state, code_t code)
 {
 	assert(state->bitres_len + state->tree.code_width <= sizeof(bitres_t)*8); // maybe increase size of bitres_t?
-
+	printf("\nbitres=%d, bitres_len=%d, code width=%d,code=%d\n",state->bitres,state->bitres_len,state->tree.code_width,code);
 	state->bitres |= code << state->bitres_len;
 	state->bitres_len += state->tree.code_width;
 	state->tree.prev_code = code;
-
+	printf("bitres=%d, bitres_len=%d, code width=%d\n",state->bitres,state->bitres_len,state->tree.code_width);
   if (gentrace)
   {
     switch (code)
@@ -356,6 +405,8 @@ static void lzw_flush_reservoir(struct lzw_state *state, uint8_t *dest, bool fin
 ssize_t
 lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, size_t dlen)
 {
+	// lzw_print_state(state);
+	printf("\nWASRESET...%ld\n",CODE_CLEAR);
 	if (state->was_init == false)
     {
 		lzw_init(state);
@@ -365,9 +416,14 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 	code_t code = CODE_EOF;
 	size_t prefix_end = 0;
 	state->wptr = 0;
-
+	// lzw_print_state(state);
+	// return 0; 
+	
+	bool new_string=1;
+	
 	while (state->rptr + prefix_end < slen)
   	{
+		
 		// Ensure we have enough space for flushing codes.
 		if (state->wptr + (state->tree.code_width >> 3) + 1 + 2 + 2 > dlen) // Also reserve bits for worst-case 16-bit CLEAR + EOF code
     	{
@@ -375,16 +431,34 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 		}
 
 		++prefix_end;
+
+		if(gentraindata ){
+			if(new_string==1){
+				printf("\n%s","<s>");
+				new_string = 0;
+				// uint8_t *x = src + state->rptr + prefix_end;
+				// char c = (char)*x;
+				// printf("\n%c",c);
+			}
+		}
+		
+		
 		// lookup prefix in string table
 		bool overlong = ((state->longest_prefix_allowed > 0) && (prefix_end >= state->longest_prefix_allowed));
 		bool existing_code = lzw_string_table_lookup(state, src + state->rptr, prefix_end, &code);
 		if (!existing_code || overlong)
-		{
+		{		
+			
+				new_string = 1;
+			
 				assert(code != CODE_CLEAR);
 				assert(code != CODE_EOF);
 
 				uint8_t symbol = src[state->rptr + prefix_end - 1];
 				code_t parent = code;
+				if(gentraindata){
+					printf("~%d,",parent);
+				}
 				code_t parent_len = 1 + lzw_node_prefix_len(state->tree.node[parent]);
 
 				// Output code _before_ we potentially change the bit-width.
@@ -396,14 +470,15 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 								|| (state->tree.next_code == LZW_MAX_CODES - 1) /* special case for wrapping on 16-bit code_t */
 				#endif
 				)
-				{
+				{ 
 					if (state->tree.code_width < LZW_MAX_CODE_WIDTH) {
 						if (gentrace)
-				printf("DEBUG: Expanding bitwidth to %d\n", state->tree.code_width + 1);
+						printf("DEBUG: Expanding bitwidth to %d\n", state->tree.code_width + 1);
 						++state->tree.code_width;
+						
 					} else {
 						// if (gentrace)
-			//  printf("DEBUG: Max code-width reached -- Issuing clear/reset\n");
+						//  printf("DEBUG: Max code-width reached -- Issuing clear/reset\n");
 						lzw_flush_reservoir(state, dest, false);
 						lzw_output_code(state, CODE_CLEAR);
 						if (gentrace)
@@ -414,6 +489,9 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 					}
 				}
 				assert(state->tree.next_code < LZW_MAX_CODES);
+				if(gentraindata){
+					printf("#%d,",state->tree.next_code+1);
+				}
 				state->tree.node[state->tree.next_code++] = lzw_make_node(symbol, parent, parent_len);
 
 				if (parent_len > state->longest_prefix) {
@@ -436,7 +514,9 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 				}
 		}
 	}
+	printf("Prefix end = %ld",prefix_end);
 	if (prefix_end != 0) {
+		printf("Last code = %d",code);
 		// printf("DEBUG: Last prefix existed, writing existing code %d to stream\n", code);
 		lzw_output_code(state, code);
 		lzw_flush_reservoir(state, dest, false);
@@ -449,6 +529,7 @@ lzw_compress(struct lzw_state *state, uint8_t *src, size_t slen, uint8_t *dest, 
 	if ((state->rptr + prefix_end == slen && state->tree.prev_code != CODE_EOF)
 		// This happens to be true if we're called with slen=0, but only the first time as we now flush the bits.
 		|| (state->wptr == 0 && state->bitres_len > 0)) {
+		printf("Special last Code");
 		lzw_output_code(state, CODE_EOF);
 		lzw_flush_reservoir(state, dest, true);
 	}
