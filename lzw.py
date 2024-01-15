@@ -4,10 +4,17 @@ CODE_FIRST = CODE_EOF +1
 MAX_CODE_WIDTH = 12 
 MAX_CODE = 1<<MAX_CODE_WIDTH 
 
-text = open("tests/lzw.h.txt").read()
+text = open("tests/test1.txt").read()
 table={chr(i):i for i in range(0,256)}
 file = open("data3.txt",'wb')
 written = [0]
+
+
+file2 = open("data4.txt",'w')
+# for c in text:
+#    file2.write(c+"\n")
+# file2.close()
+  
 
 class Context:
   def __init__(self):
@@ -17,7 +24,7 @@ class Context:
     self.out_buff = [] 
 
 '''
-  writes the result from the bit output buffer to the final output buffer
+  Writes the result from the bit output buffer to the final output buffer
 '''
 def flush_reservior(context,last=False):
    
@@ -49,22 +56,37 @@ def output(code,context):
   context.bitres |= code << context.bitres_len 
   context.bitres_len += 12 
 
+def is_ascii_0_255(string):
+  if len(string) > 1:
+    return False 
+  return all(0 <= ord(char) <= 255 for char in string)
+
 def compress(text):
     curr_text = ""
     curr_code = CODE_FIRST
     context = Context()
 
     output(CODE_CLEAR,context) 
+    out= ""
 
     for i,c in enumerate(text):
+        file2.write(repr(c)+"\n")        
+        
+        # out += "<s>"
         curr_text += c  # append the next character to the existing prefix prefix + symbol    
-        # print("\n",curr_text)
-        if curr_text == '!!':
-          x = 5
+        
+
         if table.get(curr_text) is not None: # if the current text is in the table, no need to ouput anything yet find a longer text match 
+            
+            out += "<t>"
+            if table[curr_text] <= 255:
+              out += repr(curr_text) + f"({table[curr_text]})"  
+               
+            print(repr(out))            
+            out = ""                    
             continue
         else:
-
+            out += "<n>"            
             '''
                Here, when the curr_code reaches the max_code_width, 
                we are creating a code max_code_width (4096). However, the next
@@ -72,13 +94,19 @@ def compress(text):
             '''
             table[curr_text] = curr_code #add prefix + symbol to the table 
             parent_code = table.get(curr_text[:-1]) #output code for the prefix 
-            # print("outputed",parent_code)
+            
+            
+            if table[curr_text] <= 255:
+              out += repr(curr_text) + f"({table[curr_text]})"
+            if table[curr_text[:-1]] <= 255:
+              out += repr(curr_text[:-1]) + f"({table[curr_text[:-1]]})"
+
             output(parent_code,context)
             flush_reservior(context)
 
               
             if curr_code == MAX_CODE:
-              # print("About to rest=",parent_code, curr_code)
+              out += "<r>"
               output(CODE_CLEAR,context) #reset since we have reached the maximum code size 
               flush_reservior(context)
               table.clear()
@@ -87,7 +115,10 @@ def compress(text):
               curr_code = CODE_EOF  
               
             curr_code += 1 #the next code to output should be previous code + 1
-            curr_text = curr_text[-1]   #make the symbol prefix  
+            curr_text = curr_text[-1]   #make the symbol prefix
+             
+        print(repr(out))        
+        out = ""
               
             
             
@@ -98,12 +129,10 @@ def compress(text):
 
     output(CODE_EOF,context)
     flush_reservior(context,last=True)
+    
 
-    # hex_numbers = [hex(num) for num in context.out_buff]
-    # print(hex_numbers)
-    # with open("data3.txt",'wb') as file:      
-    #   file.write(bytes(context.out_buff))
       
 
 compress(text)
-print(written[0]," bytes written to output")
+
+# print(written[0]," bytes written to output")
