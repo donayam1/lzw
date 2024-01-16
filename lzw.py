@@ -1,16 +1,29 @@
+import unicodedata
+
+
 CODE_CLEAR = 256
 CODE_EOF = CODE_CLEAR + 1
 CODE_FIRST = CODE_EOF +1 
 MAX_CODE_WIDTH = 12 
 MAX_CODE = 1<<MAX_CODE_WIDTH 
 
-text = open("tests/test1.txt").read()
+
+# # Turn a Unicode string to plain ASCII, thanks to
+# # https://stackoverflow.com/a/518232/2809427
+# def unicodeToAscii(s):
+#     return ''.join(
+#         c for c in unicodedata.normalize('NFD', s)
+#         if unicodedata.category(c) != 'Mn'
+#     )
+
+text = open("tests/Taming.txt").read()
+# text = unicodeToAscii(text)
 table={chr(i):i for i in range(0,256)}
-file = open("data3.txt",'wb')
+compressed_output_file = open("data3.txt",'wb')
 written = [0]
 
 
-file2 = open("data4.txt",'w')
+training_lable_output_file = open("timing.txt",'w')
 # for c in text:
 #    file2.write(c+"\n")
 # file2.close()
@@ -35,7 +48,7 @@ def flush_reservior(context,last=False):
   
   if len(context.out_buff) >= 4096: #write every 1kb data to the file 
     written[0] += len(context.out_buff)
-    file.write(bytes(context.out_buff))
+    compressed_output_file.write(bytes(context.out_buff))
     context.out_buff.clear()
 
   if last == True:
@@ -45,9 +58,9 @@ def flush_reservior(context,last=False):
       context.bitres_len = 0 
       
     written[0] += len(context.out_buff)
-    file.write(bytes(context.out_buff))
+    compressed_output_file.write(bytes(context.out_buff))
     context.out_buff.clear()
-    file.close()
+    compressed_output_file.close()
 
 '''
   Write the code to the bit reserviour 
@@ -64,13 +77,15 @@ def is_ascii_0_255(string):
 def compress(text):
     curr_text = ""
     curr_code = CODE_FIRST
+    parent_code = CODE_EOF
+    
     context = Context()
 
     output(CODE_CLEAR,context) 
     out= ""
 
     for i,c in enumerate(text):
-        file2.write(repr(c)+"\n")        
+        training_lable_output_file.write(repr(c)+"\n")        
         
         # out += "<s>"
         curr_text += c  # append the next character to the existing prefix prefix + symbol    
@@ -83,23 +98,27 @@ def compress(text):
               out += repr(curr_text) + f"({table[curr_text]})"  
                
             print(repr(out))            
-            out = ""                    
+            out = ""  
+                         
             continue
         else:
             out += "<n>"            
             '''
                Here, when the curr_code reaches the max_code_width, 
-               we are creating a code max_code_width (4096). However, the next
+               we are creating a code max_code_width (4096). However, the following
                logic will detect this and reset the table so this should be ok               
             '''
             table[curr_text] = curr_code #add prefix + symbol to the table 
             parent_code = table.get(curr_text[:-1]) #output code for the prefix 
-            
+            # if parent_code == None:
+            #   print(f"")
+            #   exit(1)
+            assert parent_code != None, f"Assertion failed key '{curr_text[:-1]}' not found."
             
             if table[curr_text] <= 255:
               out += repr(curr_text) + f"({table[curr_text]})"
-            if table[curr_text[:-1]] <= 255:
-              out += repr(curr_text[:-1]) + f"({table[curr_text[:-1]]})"
+            if parent_code <= 255:
+              out += repr(curr_text[:-1]) + f"({parent_code})"
 
             output(parent_code,context)
             flush_reservior(context)
