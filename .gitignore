@@ -8,3 +8,4 @@ FOO.txt.lzw
 *.txt 
 .vscode
 *.hex
+output/*

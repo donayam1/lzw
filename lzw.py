@@ -1,4 +1,4 @@
-import unicodedata
+# import unicodedata
 
 
 CODE_CLEAR = 256
@@ -16,18 +16,37 @@ MAX_CODE = 1<<MAX_CODE_WIDTH
 #         if unicodedata.category(c) != 'Mn'
 #     )
 
-text = open("tests/Taming.txt").read()
+
+
 # text = unicodeToAscii(text)
-table={chr(i):i for i in range(0,256)}
-compressed_output_file = open("data3.txt",'wb')
-written = [0]
 
 
-training_lable_output_file = open("timing.txt",'w')
-# for c in text:
-#    file2.write(c+"\n")
-# file2.close()
-  
+
+def split_text_into_n_parts(text, n):
+    # Calculate the length of each part
+    part_length = len(text) // n
+
+    # Adjust the last part to contain any remaining characters
+    # Ensure we don't miss characters if len(text) is not divisible by n
+    parts = [text[i * part_length : (i + 1) * part_length] for i in range(n - 1)]
+    parts.append(text[(n - 1) * part_length :])
+
+    return parts
+
+
+def split_text_into_n_size(text, n):
+    # Calculate the length of each part
+    part_length = n 
+    parts_count = len(text)//part_length
+
+    # Adjust the last part to contain any remaining characters
+    # Ensure we don't miss characters if len(text) is not divisible by n
+    parts = [text[i * part_length : (i + 1) * part_length] for i in range(parts_count)]
+    parts.append(text[(parts_count) * part_length :])
+
+    return parts
+
+
 
 class Context:
   def __init__(self):
@@ -39,7 +58,7 @@ class Context:
 '''
   Writes the result from the bit output buffer to the final output buffer
 '''
-def flush_reservior(context,last=False):
+def flush_reservior(context,compressed_output_file,last=False):
    
   while context.bitres_len >= 8:        
         context.out_buff.append(context.bitres & 0xff)
@@ -47,7 +66,7 @@ def flush_reservior(context,last=False):
         context.bitres_len -=8 
   
   if len(context.out_buff) >= 4096: #write every 1kb data to the file 
-    written[0] += len(context.out_buff)
+    # written[0] += len(context.out_buff)
     compressed_output_file.write(bytes(context.out_buff))
     context.out_buff.clear()
 
@@ -57,24 +76,54 @@ def flush_reservior(context,last=False):
       context.bitres = 0 
       context.bitres_len = 0 
       
-    written[0] += len(context.out_buff)
+    # written[0] += len(context.out_buff)
     compressed_output_file.write(bytes(context.out_buff))
     context.out_buff.clear()
-    compressed_output_file.close()
+    # compressed_output_file.close()
 
 '''
   Write the code to the bit reserviour 
 '''
 def output(code,context):
   context.bitres |= code << context.bitres_len 
-  context.bitres_len += 12 
+  context.bitres_len += MAX_CODE_WIDTH 
 
-def is_ascii_0_255(string):
-  if len(string) > 1:
-    return False 
-  return all(0 <= ord(char) <= 255 for char in string)
+'''
+Format the character char to the desired output format
+Parameters: 
+  char (str): the character to format 
+  table(dict): table containing the codes  
+retunrs: string of the formated character 
+'''
+def format_for_output(char,table):
+  return str(table[char]) #repr(char) #+ f"({table[char]})"
 
-def compress(text):
+
+'''
+Resets the code table. Clears the code_table dictionary and
+fills it with the first 256 charachters and their ascii code  
+'''
+def reset_code_table(code_table):
+  code_table.clear()
+  for i in range(0,256):
+    code_table[chr(i)]= i 
+
+
+
+'''
+  Function to log what we expect from side channel mesurement 
+  parameters 
+    text(str): is the text to output 
+    reset (bool): reset the output_buffer 
+  returns: Void  
+'''
+def log_side_channel_messure(text,side_channel_info_output_file,reset=False):
+  # if reset == True:
+  #   output_buffer.clear()
+  # output_buffer.append(text)
+  side_channel_info_output_file.write(text+"\n")
+
+def compress(text,table,compressed_output_file,training_lable_output_file,side_channel_info_output_file):
     curr_text = ""
     curr_code = CODE_FIRST
     parent_code = CODE_EOF
@@ -85,7 +134,7 @@ def compress(text):
     out= ""
 
     for i,c in enumerate(text):
-        training_lable_output_file.write(repr(c)+"\n")        
+        training_lable_output_file.write(str(table[c])+"\n")        
         
         # out += "<s>"
         curr_text += c  # append the next character to the existing prefix prefix + symbol    
@@ -95,9 +144,10 @@ def compress(text):
             
             out += "<t>"
             if table[curr_text] <= 255:
-              out += repr(curr_text) + f"({table[curr_text]})"  
+              out += format_for_output(curr_text,table) #repr(curr_text) + f"({table[curr_text]})"  
                
-            print(repr(out))            
+            # print(out)   
+            log_side_channel_messure(out,side_channel_info_output_file)         
             out = ""  
                          
             continue
@@ -116,42 +166,90 @@ def compress(text):
             assert parent_code != None, f"Assertion failed key '{curr_text[:-1]}' not found."
             
             if table[curr_text] <= 255:
-              out += repr(curr_text) + f"({table[curr_text]})"
+              out += format_for_output(curr_text,table) #repr(curr_text) + f"({table[curr_text]})"
             if parent_code <= 255:
-              out += repr(curr_text[:-1]) + f"({parent_code})"
+              out += format_for_output(curr_text[:-1],table) #repr(curr_text[:-1]) + f"({parent_code})"
 
             output(parent_code,context)
-            flush_reservior(context)
+            flush_reservior(context,compressed_output_file)
 
-              
+            
             if curr_code == MAX_CODE:
               out += "<r>"
               output(CODE_CLEAR,context) #reset since we have reached the maximum code size 
               flush_reservior(context)
-              table.clear()
-              for i in range(0,256):
-                table[chr(i)]= i 
+              reset_code_table(table)
+              # table.clear()
+              # for i in range(0,256):
+              #   table[chr(i)]= i 
               curr_code = CODE_EOF  
               
             curr_code += 1 #the next code to output should be previous code + 1
             curr_text = curr_text[-1]   #make the symbol prefix
              
-        print(repr(out))        
+        # print(out) 
+        log_side_channel_messure(out,side_channel_info_output_file)       
         out = ""
               
             
             
     if len(curr_text) > 0:
         output(table.get(curr_text),context)
-        flush_reservior(context)
+        flush_reservior(context,compressed_output_file)
   
 
     output(CODE_EOF,context)
-    flush_reservior(context,last=True)
+    flush_reservior(context,compressed_output_file,last=True)
     
 
-      
+    
+    
+# compressed_output_file = open("data3.txt",'wb')
+# written = [0]
 
-compress(text)
+
+# training_lable_output_file = open("timing.txt",'w')
+    
+text = open("tests/Taming.txt").read()
+print(len(text))    
+inputs = split_text_into_n_size(text,500)
+
+# log_size = []
+table={}
+# output_buffer=[]
+
+for i,input in enumerate(inputs):
+  print(len(input))
+  f_prefix ="output/"+ str(i)
+  compressed_output_file_name = f_prefix + "_compressed.bin"
+  training_lable_output_file_name = f_prefix + "_lable.txt"
+  side_channel_info_output_file_name = f_prefix + "_side_channel.txt"
+  
+  compressed_output_file = open(compressed_output_file_name,'wb')
+  training_lable_output_file = open(training_lable_output_file_name,'wt')
+  side_channel_info_output_file = open(side_channel_info_output_file_name,'wt')
+  
+  # output_buffer.clear()
+  # table.clear()
+  # table={chr(i):i for i in range(0,256)}
+  reset_code_table(table)
+  compress(input,table,compressed_output_file,training_lable_output_file,side_channel_info_output_file)
+  
+  compressed_output_file.close()
+  training_lable_output_file.close()
+  side_channel_info_output_file.close()
+  
+  # fn ="output/"+ str(i)+"_log.txt"
+  # with open(fn,'wt') as F:
+  #   F.writelines('\n'.join(output_buffer))
+  # log_size.append(len(output_buffer))
+  
+  
+
+# print("Total training data =",len(log_size))
+# # print(output_buffer)
+# import matplotlib.pyplot as plt 
+# plt.hist(log_size, bins=5)
+# plt.savefig("size.png")
 
 # print(written[0]," bytes written to output")
