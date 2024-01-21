@@ -222,8 +222,8 @@ for i,input in enumerate(inputs):
   print(len(input))
   f_prefix ="output/"+ str(i)
   compressed_output_file_name = f_prefix + "_compressed.bin"
-  training_lable_output_file_name = f_prefix + "_lable.txt"
-  side_channel_info_output_file_name = f_prefix + "_side_channel.txt"
+  training_lable_output_file_name = f_prefix + "_label.txt"
+  side_channel_info_output_file_name = f_prefix + "_sidechannel.txt"
   
   compressed_output_file = open(compressed_output_file_name,'wb')
   training_lable_output_file = open(training_lable_output_file_name,'wt')
