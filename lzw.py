@@ -1,5 +1,5 @@
 # import unicodedata
-
+import random
 
 CODE_CLEAR = 256
 CODE_EOF = CODE_CLEAR + 1
@@ -8,7 +8,7 @@ MAX_CODE_WIDTH = 12
 MAX_CODE = 1<<MAX_CODE_WIDTH 
 
 MIN_OBSERVATION=0 #32
-MAX_OBSERVATION=MAX_CODE #126
+MAX_OBSERVATION=MAX_CODE  #126
 # # Turn a Unicode string to plain ASCII, thanks to
 # # https://stackoverflow.com/a/518232/2809427
 # def unicodeToAscii(s):
@@ -122,7 +122,10 @@ def log_side_channel_messure(text,side_channel_info_output_file,reset=False):
   # if reset == True:
   #   output_buffer.clear()
   # output_buffer.append(text)
-  side_channel_info_output_file.write(text)
+  if random.random() < 0.98:
+    side_channel_info_output_file.write(text)
+  else:
+    side_channel_info_output_file.write("?")
 
 def compress(text,table,compressed_output_file,training_lable_output_file,side_channel_info_output_file):
     curr_text = ""
