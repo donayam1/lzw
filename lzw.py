@@ -1,5 +1,5 @@
 # import unicodedata
-
+import random
 
 CODE_CLEAR = 256
 CODE_EOF = CODE_CLEAR + 1
@@ -7,7 +7,8 @@ CODE_FIRST = CODE_EOF +1
 MAX_CODE_WIDTH = 12 
 MAX_CODE = 1<<MAX_CODE_WIDTH 
 
-
+MIN_OBSERVATION=0 #32
+MAX_OBSERVATION=MAX_CODE  #126
 # # Turn a Unicode string to plain ASCII, thanks to
 # # https://stackoverflow.com/a/518232/2809427
 # def unicodeToAscii(s):
@@ -96,7 +97,7 @@ Parameters:
 retunrs: string of the formated character 
 '''
 def format_for_output(char,table):
-  return str(table[char]) #repr(char) #+ f"({table[char]})"
+  return str(char) #str(table[char]) #repr(char) #+ f"({table[char]})"
 
 
 '''
@@ -121,7 +122,10 @@ def log_side_channel_messure(text,side_channel_info_output_file,reset=False):
   # if reset == True:
   #   output_buffer.clear()
   # output_buffer.append(text)
-  side_channel_info_output_file.write(text+"\n")
+  if random.random() <= 1:
+    side_channel_info_output_file.write(text)
+  else:
+    side_channel_info_output_file.write("?\n")
 
 def compress(text,table,compressed_output_file,training_lable_output_file,side_channel_info_output_file):
     curr_text = ""
@@ -134,7 +138,7 @@ def compress(text,table,compressed_output_file,training_lable_output_file,side_c
     out= ""
 
     for i,c in enumerate(text):
-        training_lable_output_file.write(str(table[c])+"\n")        
+        training_lable_output_file.write(c+"\n")        
         
         # out += "<s>"
         curr_text += c  # append the next character to the existing prefix prefix + symbol    
@@ -142,17 +146,23 @@ def compress(text,table,compressed_output_file,training_lable_output_file,side_c
 
         if table.get(curr_text) is not None: # if the current text is in the table, no need to ouput anything yet find a longer text match 
             
-            out += "<t>"
-            if table[curr_text] <= 255:
-              out += format_for_output(curr_text,table) #repr(curr_text) + f"({table[curr_text]})"  
-               
+            # out += "<t>"
+            # if table[curr_text] >= MIN_OBSERVATION and table[curr_text] <= MAX_OBSERVATION: #Assume we can observe only the first 126 table entires 
+            #   out += format_for_output(curr_text+"\n", table) #repr(curr_text) + f"({table[curr_text]})"  
+            
+            if table[curr_text]>=MIN_OBSERVATION and table[curr_text] <= MAX_OBSERVATION:
+              if len(curr_text) == 1:
+                out += format_for_output(curr_text+"\n",table) #repr(curr_text) + f"({table[curr_text]})"
+              else:
+                out += format_for_output("?"+str(curr_code)+"\n",table) #repr(curr_text) + f"({table[curr_text]})"
+            
             # print(out)   
             log_side_channel_messure(out,side_channel_info_output_file)         
             out = ""  
                          
             continue
-        else:
-            out += "<n>"            
+        else: 
+            # out += "<n>"            
             '''
                Here, when the curr_code reaches the max_code_width, 
                we are creating a code max_code_width (4096). However, the following
@@ -165,10 +175,17 @@ def compress(text,table,compressed_output_file,training_lable_output_file,side_c
             #   exit(1)
             assert parent_code != None, f"Assertion failed key '{curr_text[:-1]}' not found."
             
-            if table[curr_text] <= 255:
-              out += format_for_output(curr_text,table) #repr(curr_text) + f"({table[curr_text]})"
-            if parent_code <= 255:
-              out += format_for_output(curr_text[:-1],table) #repr(curr_text[:-1]) + f"({parent_code})"
+            if table[curr_text]>=MIN_OBSERVATION and table[curr_text] <= MAX_OBSERVATION:
+              if len(curr_text) == 1:
+                out += format_for_output(curr_text+",",table) #repr(curr_text) + f"({table[curr_text]})"
+              else:
+                out += format_for_output("?"+str(curr_code)+",",table) #repr(curr_text) + f"({table[curr_text]})"
+            if parent_code >= MIN_OBSERVATION and parent_code <= MAX_OBSERVATION:
+              if len(curr_text[:-1]) == 1:
+                out += format_for_output(curr_text[:-1]+"\n",table) #repr(curr_text[:-1]) + f"({parent_code})"
+              else:
+                out += format_for_output("?"+str(parent_code)+"\n",table) #repr(curr_text[:-1]) + f"({parent_code})"
+                
 
             output(parent_code,context)
             flush_reservior(context,compressed_output_file)
@@ -177,7 +194,7 @@ def compress(text,table,compressed_output_file,training_lable_output_file,side_c
             if curr_code == MAX_CODE:
               out += "<r>"
               output(CODE_CLEAR,context) #reset since we have reached the maximum code size 
-              flush_reservior(context)
+              flush_reservior(context,compressed_output_file)
               reset_code_table(table)
               # table.clear()
               # for i in range(0,256):
@@ -187,14 +204,21 @@ def compress(text,table,compressed_output_file,training_lable_output_file,side_c
             curr_code += 1 #the next code to output should be previous code + 1
             curr_text = curr_text[-1]   #make the symbol prefix
              
-        # print(out) 
-        log_side_channel_messure(out,side_channel_info_output_file)       
+            # print(out) 
+            log_side_channel_messure(out,side_channel_info_output_file)       
         out = ""
               
             
             
     if len(curr_text) > 0:
+        if table[curr_text]>=MIN_OBSERVATION and table[curr_text] <= MAX_OBSERVATION:
+              if len(curr_text) == 1:
+                out += format_for_output(curr_text+"\n",table) #repr(curr_text) + f"({table[curr_text]})"
+              else:
+                out += format_for_output("?"+str(curr_code)+"\n",table) #repr(curr_text) + f"({table[curr_text]})"
+                
         output(table.get(curr_text),context)
+        
         flush_reservior(context,compressed_output_file)
   
 
@@ -210,17 +234,17 @@ def compress(text,table,compressed_output_file,training_lable_output_file,side_c
 
 # training_lable_output_file = open("timing.txt",'w')
     
-text = open("tests/Taming.txt").read()
+text = open("datasets/amazone_food_reviews/reviews.txt").read()
 print(len(text))    
-inputs = split_text_into_n_size(text,500)
-
+inputs = split_text_into_n_size(text,500)[:1]
+print(len(inputs))
 # log_size = []
 table={}
 # output_buffer=[]
 
 for i,input in enumerate(inputs):
-  print(len(input))
-  f_prefix ="output/"+ str(i)
+  print(i,"_",len(input))
+  f_prefix ="datasets/amazone_food_reviews/train_data/"+ str(i)
   compressed_output_file_name = f_prefix + "_compressed.bin"
   training_lable_output_file_name = f_prefix + "_label.txt"
   side_channel_info_output_file_name = f_prefix + "_sidechannel.txt"
