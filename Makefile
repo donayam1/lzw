@@ -7,9 +7,9 @@ CFLAGS=-O0 -g -Wall -DLZW_MAX_CODE_WIDTH=$(BITWIDTH)
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-.PHONY: clean build test fuzz
+.PHONY: clean build  fuzz test
 
-all: clean build test
+all: clean build #test
 
 build: $(PROG)
 

@@ -112,13 +112,13 @@ lzw_node_type(struct lzw_state *state, code_t code)
 }
 
 void lzw_print_state(struct lzw_state *state){
-	printf("bitres = %ld\n",state->bitres);
-	printf("bitres_len = %ld\n",state->bitres_len);
+	printf("bitres = %d\n",state->bitres);
+	printf("bitres_len = %d\n",state->bitres_len);
 	printf("longest_prefix = %ld\n",state->longest_prefix);
 	printf("longest_prefix_allowed = %ld\n",state->longest_prefix_allowed);
-	printf("state->tree.code_width = %ld\n",state->tree.code_width);
-	printf("state->tree.prev_code = %ld\n",state->tree.prev_code);
-	printf("state->tree.next_code = %ld\n",state->tree.next_code);
+	printf("state->tree.code_width = %d\n",state->tree.code_width);
+	printf("state->tree.prev_code = %d\n",state->tree.prev_code);
+	printf("state->tree.next_code = %d\n",state->tree.next_code);
 
 }
 void
@@ -292,7 +292,7 @@ lzw_string_table_lookup(struct lzw_state *state, uint8_t *prefix, size_t len, co
 	assert (len > 0);
 	if(gentraindata){
 		printf("\nLook up,Prefix is %ld\n",len);
-		for(int m=0;m<len;m++){
+		for(size_t m=0;m<len;m++){
 		    uint8_t x = prefix[m];
 			char c = (char)x;
 			printf("%c",c);
